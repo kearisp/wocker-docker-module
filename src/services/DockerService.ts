@@ -1,7 +1,10 @@
 import {
     Injectable,
+    Optional,
     DockerService as CoreDockerService,
-    LogService
+    LogService,
+    StdoutService,
+    WriteStreamService
 } from "@wocker/core";
 import {Duplex} from "node:stream";
 import type Docker from "dockerode";
@@ -17,6 +20,8 @@ export class DockerService extends CoreDockerService {
         protected readonly modemService: ModemService,
         protected readonly containerService: ContainerService,
         protected readonly imageService: ImageService,
+        @Optional()
+        protected readonly stdoutService: StdoutService = new WriteStreamService(process.stdout),
         protected readonly logService: LogService
     ) {
         super();
@@ -99,7 +104,7 @@ export class DockerService extends CoreDockerService {
     }
 
     public async attach(containerOrName: string | Container): Promise<NodeJS.ReadWriteStream | null> {
-        let container: Container|null = typeof containerOrName === "string"
+        let container: Container | null = typeof containerOrName === "string"
             ? await this.getContainer(containerOrName)
             : containerOrName;
 
@@ -120,7 +125,7 @@ export class DockerService extends CoreDockerService {
         await this.attachStream(stream);
 
         const handleResize = (): void => {
-            const [width, height] = process.stdout.getWindowSize();
+            const [width, height] = this.stdoutService.getWindowSize();
 
             container.resize({
                 w: width,
@@ -128,7 +133,7 @@ export class DockerService extends CoreDockerService {
             });
         };
 
-        process.stdout.on("resize", handleResize);
+        this.stdoutService.on("resize", handleResize);
 
         handleResize();
 
