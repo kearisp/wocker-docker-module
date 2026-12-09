@@ -1,9 +1,13 @@
 import {
     Injectable,
+    Optional,
     AppService,
     ProcessService,
+    StdoutService,
+    StderrService,
     LogService,
-    ContainerService as CoreService
+    ContainerService as CoreService,
+    WriteStreamService
 } from "@wocker/core";
 import {Volume} from "@wocker/helpers";
 import {Duplex} from "stream";
@@ -18,6 +22,10 @@ export class ContainerService extends CoreService {
     public constructor(
         protected readonly appService: AppService,
         protected readonly processService: ProcessService,
+        @Optional()
+        protected readonly stdoutService: StdoutService = new WriteStreamService(process.stdout),
+        @Optional()
+        protected readonly stderrService: StderrService = new WriteStreamService(process.stderr),
         protected readonly logService: LogService,
         protected readonly modemService: ModemService,
         protected readonly imageService: ImageService
@@ -159,8 +167,8 @@ export class ContainerService extends CoreService {
                     return res;
                 }, {}),
                 ConsoleSize: [
-                    process.stdout.rows,
-                    process.stdout.columns
+                    this.stdoutService.rows,
+                    this.stdoutService.columns
                 ]
             },
             NetworkingConfig: {
@@ -282,8 +290,8 @@ export class ContainerService extends CoreService {
             User: user,
             Cmd: cmd,
             ConsoleSize: [
-                process.stdout.rows,
-                process.stdout.columns
+                this.stdoutService.rows,
+                this.stdoutService.columns
             ]
         });
 
@@ -295,8 +303,8 @@ export class ContainerService extends CoreService {
 
         if(attach) {
             if(tty) {
-                const handleResize = async (): Promise<void> => {
-                    const [width, height] = process.stdout.getWindowSize();
+                const handleResize = async () => {
+                    const [width, height] = this.stdoutService.getWindowSize();
 
                     this.logService.debug("Exec resize", {
                         width,
@@ -309,28 +317,27 @@ export class ContainerService extends CoreService {
                     });
                 };
 
-                process.on("SIGWINCH", handleResize);
+                const unsubscribe = this.appService.isVersionGTE("1.1.10")
+                    ? this.processService.on("SIGWINCH", handleResize)
+                    : () => {};
 
                 try {
                     await this.modemService.attachStream(stream);
                 }
                 finally {
-                    process.off("SIGWINCH", handleResize);
+                    unsubscribe();
                 }
             }
             else {
                 await this.modemService.demuxStream(stream);
 
-                const {
-                    ExitCode
-                } = await exec.inspect();
+                if(this.appService.isVersionGTE("1.1.2")) {
+                    const {
+                        ExitCode
+                    } = await exec.inspect();
 
-                if(ExitCode) {
-                    if("exitStatus" in this.processService) {
+                    if(ExitCode) {
                         this.processService.exitCode = ExitCode;
-                    }
-                    else {
-                        process.exitCode = ExitCode;
                     }
                 }
             }
@@ -344,12 +351,29 @@ export class ContainerService extends CoreService {
             ? await this.get(nameOrContainer)
             : nameOrContainer;
 
+        if(!container) {
+            return null;
+        }
+
         const {
             signal,
+            timestamps = false,
+            follow = false,
             tail = 4
         } = params || {};
 
-        if(!container) {
+        if(!follow) {
+            const data = await container.logs({
+                abortSignal: signal,
+                stdout: true,
+                stderr: true,
+                follow: false,
+                timestamps,
+                tail
+            });
+
+            this.stdoutService.write(data);
+
             return null;
         }
 
@@ -358,11 +382,12 @@ export class ContainerService extends CoreService {
             stdout: true,
             stderr: true,
             follow: true,
+            timestamps,
             tail
         });
 
         stream.on("data", (data: Buffer) => {
-            process.stdout.write(data);
+            this.stdoutService.write(data);
         });
 
         stream.on("error", (err: Error) => {
@@ -370,7 +395,7 @@ export class ContainerService extends CoreService {
                 return;
             }
 
-            process.stderr.write(err.message);
+            this.stderrService.write(err.message);
         });
 
         return stream;
