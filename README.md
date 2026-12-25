@@ -8,7 +8,7 @@
 
 [![npm total downloads](https://img.shields.io/npm/dt/@wocker/docker-module.svg)](https://www.npmjs.com/package/@wocker/docker-module)
 [![bundle size](https://img.shields.io/bundlephobia/minzip/@wocker/docker-module)](https://bundlephobia.com/package/@wocker/docker-module)
-![Coverage](https://gist.githubusercontent.com/kearisp/f17f46c6332ea3bb043f27b0bddefa9f/raw/coverage-wocker-docker-module-latest.svg)
+[![Coverage](https://gist.githubusercontent.com/kearisp/f17f46c6332ea3bb043f27b0bddefa9f/raw/coverage-wocker-docker-module-latest.svg)](https://github.com/kearisp/wocker-docker-module/actions/workflows/publish-latest.yml)
 
 ## Installation
 
